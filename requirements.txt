@@ -1,0 +1,26 @@
+# Core (exact versions the saved model was trained and tested with - a joblib model
+# should be loaded with the same scikit-learn / numpy / pandas versions)
+numpy==2.5.4
+pandas==3.0.6
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
+matplotlib==3.11.2
+seaborn==0.13.2
+
+# API
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.5
+
+# Notebook
+jupyter>=1.0
+notebook>=7.0
+ipykernel>=6.29
+
+# Tests (httpx is required by fastapi.testclient)
+pytest>=8.0
+httpx>=0.27
+
+# Optional: XGBoost is included in the model comparison automatically if installed
+# xgboost>=2.0
