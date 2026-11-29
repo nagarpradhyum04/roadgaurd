@@ -1,482 +1,562 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RoadGuard Live — Highway Safety & Accident Severity Triage</title>
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Chart.js CDN for Analytics -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <link rel="stylesheet" href="/static/styles.css">
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#f0f9ff',
-              500: '#0284c7',
-              600: '#0369a1',
-              700: '#075985',
-              900: '#0c4a6e',
-            },
-            severity: {
-              fatal: '#ef4444',
-              grievous: '#f97316',
-              minor: '#eab308',
-              none: '#22c55e',
-            }
-          }
-        }
-      }
-    }
-  </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoadGuard Live — AI-Powered Road Safety Platform</title>
+    <meta name="description" content="Real-time road condition monitoring and accident severity classification for Indian highways.">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Leaflet 1.9.4 -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+
+    <!-- App CSS -->
+    <link rel="stylesheet" href="/static/css/style.css">
+
+    <noscript><style>.noscript-msg{padding:48px;text-align:center;font-size:18px;}</style></noscript>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+<body>
+    <noscript><div class="noscript-msg">JavaScript is required to run RoadGuard Live. Please enable it in your browser.</div></noscript>
 
-  <!-- Top Navigation Bar -->
-  <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50 px-6 py-3.5 flex items-center justify-between shadow-lg">
-    <div class="flex items-center space-x-3">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
-        <i data-lucide="shield-alert" class="w-6 h-6"></i>
-      </div>
-      <div>
-        <div class="flex items-center space-x-2">
-          <span class="font-bold text-lg text-white tracking-wide">RoadGuard <span class="text-cyan-400 font-extrabold">LIVE</span></span>
-          <span class="text-[10px] font-semibold bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded-full uppercase tracking-wider">v1.0.0</span>
+    <!-- ========== TOP INFO BAR ========== -->
+    <div class="info-bar">
+        <div class="container info-bar-inner">
+            <div class="info-item"><i data-lucide="map-pin"></i> India National Highways</div>
+            <div class="info-item"><i data-lucide="phone"></i> +91 1800-XXX-XXXX</div>
+            <div class="info-item"><i data-lucide="mail"></i> info@roadguard.live</div>
+            <a href="https://github.com/nagarpradhyum04/roadgaurd" target="_blank" rel="noopener" class="info-item info-link"><i data-lucide="github"></i> GitHub</a>
         </div>
-        <p class="text-xs text-slate-400">Intelligent Highway Accident Severity Triage & Dispatch Platform</p>
-      </div>
     </div>
 
-    <!-- Live Status Pill -->
-    <div class="flex items-center space-x-4">
-      <div id="system-status" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-700 text-xs">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span class="text-slate-300 font-medium">Model Loaded (Inference Ready)</span>
-      </div>
-      <button onclick="refreshData()" class="px-3 py-1.5 rounded-lg bg-slate-700/60 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center space-x-1.5 transition">
-        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-        <span>Refresh</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- Subheader Navigation Tabs -->
-  <div class="bg-slate-800/50 border-b border-slate-700/60 px-6">
-    <nav class="flex space-x-6 text-sm">
-      <button onclick="switchTab('triage')" id="tab-btn-triage" class="nav-tab active flex items-center space-x-2 py-3 border-b-2 font-medium text-cyan-400 border-cyan-400">
-        <i data-lucide="activity" class="w-4 h-4"></i>
-        <span>Crash Triage & Logging</span>
-      </button>
-      <button onclick="switchTab('blackspots')" id="tab-btn-blackspots" class="nav-tab flex items-center space-x-2 py-3 border-b-2 font-medium text-slate-400 border-transparent hover:text-slate-200">
-        <i data-lucide="map-pin" class="w-4 h-4"></i>
-        <span>Highway Blackspot Map</span>
-      </button>
-      <button onclick="switchTab('history')" id="tab-btn-history" class="nav-tab flex items-center space-x-2 py-3 border-b-2 font-medium text-slate-400 border-transparent hover:text-slate-200">
-        <i data-lucide="history" class="w-4 h-4"></i>
-        <span>Incident Registry</span>
-      </button>
-      <button onclick="switchTab('analytics')" id="tab-btn-analytics" class="nav-tab flex items-center space-x-2 py-3 border-b-2 font-medium text-slate-400 border-transparent hover:text-slate-200">
-        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
-        <span>Safety Analytics</span>
-      </button>
-    </nav>
-  </div>
-
-  <!-- Main Content Area -->
-  <main class="flex-1 p-6 max-w-7xl mx-auto w-full">
-
-    <!-- =================================================================== -->
-    <!-- TAB 1: TRIAGE & LOGGING -->
-    <!-- =================================================================== -->
-    <section id="tab-triage" class="space-y-6">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-
-        <!-- Incident Entry Form (Left Column, 7 cols) -->
-        <div class="lg:col-span-7 bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
-          <div class="flex items-center justify-between pb-4 border-b border-slate-700/60 mb-5">
-            <div class="flex items-center space-x-2.5">
-              <i data-lucide="clipboard-pen" class="w-5 h-5 text-cyan-400"></i>
-              <h2 class="text-base font-semibold text-white">Emergency Incident Entry</h2>
-            </div>
-            <span class="text-xs text-slate-400">Fill crash scene parameters</span>
-          </div>
-
-          <form id="incident-form" class="space-y-4" onsubmit="event.preventDefault(); submitIncident(true);">
-            <!-- Row 1: Date & Time -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Date of Accident</label>
-                <input type="date" id="form-date" required class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Time of Accident (HH:MM)</label>
-                <input type="time" id="form-time" required class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-              </div>
-            </div>
-
-            <!-- Row 2: Location & Chainage KM -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Highway Section</label>
-                <select id="form-location" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="2">NH Sector A2 (Main Trunk)</option>
-                  <option value="1">NH Sector A1 (Expressway)</option>
-                  <option value="3">NH Sector A3 (Connector)</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Chainage (KM Marker)</label>
-                <input type="number" step="0.1" min="0" max="1000" id="form-chainage" required placeholder="e.g. 187.6" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Roadside Direction</label>
-                <select id="form-roadside" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="1">Direction 1 (LHS - Northbound)</option>
-                  <option value="2">Direction 2 (RHS - Southbound)</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Row 3: Road Feature & Condition -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Road Feature</label>
-                <select id="form-feature" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="1">Straight Road</option>
-                  <option value="2">Curved Section</option>
-                  <option value="3">Bridge / Flyover Approach</option>
-                  <option value="4" selected>Intersection / T-Junction</option>
-                  <option value="5">Culvert / Underpass</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Road Surface Condition</label>
-                <select id="form-condition" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="1" selected>Dry / Normal Asphalt</option>
-                  <option value="2">Wet / Slippery</option>
-                  <option value="3">Potholed / Damaged</option>
-                  <option value="4">Under Construction / Diversion</option>
-                  <option value="5">Flooded / Waterlogged</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Row 4: Weather & Vehicle 1 -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Weather Conditions</label>
-                <select id="form-weather" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="1" selected>Clear / Sunny</option>
-                  <option value="2">Overcast / Cloudy</option>
-                  <option value="3">Rain / Drizzle</option>
-                  <option value="4">Heavy Rain / Thunderstorm</option>
-                  <option value="5">Dense Fog / Mist / Smog</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Primary Vehicle Involved</label>
-                <select id="form-v1" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="1">Two Wheeler (Motorcycle/Scooter)</option>
-                  <option value="2">Auto Rickshaw / Three Wheeler</option>
-                  <option value="3">Car / Taxi / SUV</option>
-                  <option value="4">Light Commercial Vehicle (LCV / Van)</option>
-                  <option value="5" selected>Heavy Passenger Bus</option>
-                  <option value="6">Heavy Multi-Axle Truck / Trailer</option>
-                  <option value="7">Agricultural Tractor</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Row 5: Vehicle 2 & Notes -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Secondary Vehicle (if multi-vehicle collision)</label>
-                <select id="form-v2" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-                  <option value="" selected>None (Single Vehicle Crash)</option>
-                  <option value="1">Two Wheeler (Motorcycle/Scooter)</option>
-                  <option value="2">Auto Rickshaw / Three Wheeler</option>
-                  <option value="3">Car / Taxi / SUV</option>
-                  <option value="4">Light Commercial Vehicle (LCV / Van)</option>
-                  <option value="5">Heavy Passenger Bus</option>
-                  <option value="6">Heavy Multi-Axle Truck / Trailer</option>
-                  <option value="7">Agricultural Tractor</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1.5">Dispatcher Notes / Field Observations</label>
-                <input type="text" id="form-notes" placeholder="e.g. Collision reported near toll plaza" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
-              </div>
-            </div>
-
-            <!-- Action Buttons -->
-            <div class="pt-3 flex items-center space-x-3">
-              <button type="button" onclick="submitIncident(false)" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-semibold flex items-center justify-center space-x-2 transition border border-slate-600">
-                <i data-lucide="zap" class="w-4 h-4 text-amber-400"></i>
-                <span>Quick Severity Triage</span>
-              </button>
-              <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-brand-600 hover:from-cyan-500 hover:to-brand-500 text-white text-sm font-semibold flex items-center justify-center space-x-2 transition shadow-lg shadow-cyan-600/20">
-                <i data-lucide="save" class="w-4 h-4"></i>
-                <span>Log & Dispatch Incident</span>
-              </button>
-            </div>
-          </form>
+    <!-- ========== NAVBAR ========== -->
+    <header class="navbar" role="banner">
+        <div class="container navbar-inner">
+            <a href="#" class="logo" aria-label="RoadGuard Home">RoadGuard<span class="logo-dot">.</span></a>
+            <nav class="nav-links" role="navigation" aria-label="Main navigation">
+                <a href="#why-roadguard">Why RoadGuard</a>
+                <a href="#technology">Technology</a>
+                <a href="#live-dashboard">Live Dashboard</a>
+                <a href="#predictions">Predictions</a>
+                <a href="#analytics">Analytics</a>
+                <a href="#deployments">Deployments</a>
+            </nav>
+            <a href="#contact" class="nav-contact-btn">Contact</a>
+            <button class="mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false">
+                <i data-lucide="menu"></i>
+            </button>
         </div>
+    </header>
 
-        <!-- Live Prediction Card & Triage Response (Right Column, 5 cols) -->
-        <div class="lg:col-span-5 space-y-6">
-
-          <!-- Severity Result Box -->
-          <div id="prediction-card" class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl relative overflow-hidden">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-700/60 mb-4">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">ML Severity Assessment</span>
-              <span id="pred-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-slate-300">Ready</span>
+    <main>
+        <!-- ========== HERO ========== -->
+        <section class="hero" id="hero">
+            <div class="container hero-grid">
+                <div class="hero-content fade-in">
+                    <span class="hero-badge">AI-POWERED ROAD SAFETY</span>
+                    <h1 class="hero-title">Monitor Road Conditions.<br><span id="typewriter" class="typewriter"></span></h1>
+                    <p class="hero-desc">An intelligent platform that classifies accident severity, monitors road conditions in real-time, and helps identify potentially dangerous highway segments across India.</p>
+                    <div class="hero-buttons">
+                        <a href="#live-dashboard" class="btn-primary">Request Demo</a>
+                        <a href="#live-dashboard" class="btn-outline">See Dashboard</a>
+                    </div>
+                    <div class="hero-stats">
+                        <div class="stat"><span class="stat-number">4,000+</span><span class="stat-label">Accidents Analyzed</span></div>
+                        <div class="stat"><span class="stat-number">4</span><span class="stat-label">Severity Classes</span></div>
+                        <div class="stat"><span class="stat-number">Real-time</span><span class="stat-label">Monitoring</span></div>
+                    </div>
+                </div>
+                <div class="hero-visual fade-in">
+                    <div class="laptop-mockup">
+                        <div class="laptop-screen">
+                            <div class="mini-map-placeholder" id="hero-mini-map">
+                                <div class="map-dot" style="top:30%;left:45%"></div>
+                                <div class="map-dot pulse" style="top:50%;left:55%"></div>
+                                <div class="map-dot" style="top:70%;left:50%"></div>
+                                <div class="map-line"></div>
+                            </div>
+                        </div>
+                        <div class="laptop-base"></div>
+                    </div>
+                </div>
             </div>
+        </section>
 
-            <!-- Severity Headline -->
-            <div class="text-center py-4">
-              <div id="severity-icon" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-3 bg-slate-700 text-slate-300 shadow-md">
-                <i data-lucide="gauge" class="w-8 h-8"></i>
-              </div>
-              <h3 id="severity-label" class="text-2xl font-black text-white tracking-wide">Awaiting Incident Data</h3>
-              <p id="severity-subtitle" class="text-xs text-slate-400 mt-1">Submit parameters to evaluate trauma tier & survival risk</p>
+        <!-- ========== PROBLEM SECTION ========== -->
+        <section class="problem-section section-light" id="why-roadguard">
+            <div class="container text-center">
+                <span class="section-subtitle fade-in">THE CHALLENGE</span>
+                <h2 class="section-title fade-in">Real-World Problems. Data-Driven Solutions.</h2>
+                <p class="section-description fade-in">India faces a severe road safety crisis. RoadGuard Live uses AI and IoT to address the core challenges.</p>
+                <div class="problem-grid">
+                    <div class="problem-card fade-in">
+                        <div class="problem-icon"><i data-lucide="shield-alert"></i></div>
+                        <h3>Road Safety Crisis</h3>
+                        <p>Over 1.5 lakh deaths annually on Indian roads — the highest in the world. Data-driven intervention is urgently needed.</p>
+                    </div>
+                    <div class="problem-card fade-in">
+                        <div class="problem-icon"><i data-lucide="clock"></i></div>
+                        <h3>Delayed Response</h3>
+                        <p>Slow accident detection and emergency response. IoT sensors enable faster alerting and reduced response times.</p>
+                    </div>
+                    <div class="problem-card fade-in">
+                        <div class="problem-icon"><i data-lucide="brain"></i></div>
+                        <h3>No Predictive Tools</h3>
+                        <p>Reactive approach to road safety. ML classification helps identify high-risk conditions before they escalate.</p>
+                    </div>
+                    <div class="problem-card fade-in">
+                        <div class="problem-icon"><i data-lucide="database"></i></div>
+                        <h3>Data Gaps</h3>
+                        <p>No centralized platform for accident data analysis. RoadGuard aggregates, processes, and visualizes safety data.</p>
+                    </div>
+                </div>
             </div>
+        </section>
 
-            <!-- Probability Distribution Bars -->
-            <div class="space-y-3 pt-3 border-t border-slate-700/60">
-              <div class="text-xs font-semibold text-slate-300 mb-1">Class Probability Vector:</div>
-
-              <div>
-                <div class="flex justify-between text-xs mb-1">
-                  <span class="text-red-400 font-medium">Fatal Risk</span>
-                  <span id="prob-fatal" class="text-slate-300 font-mono">0.0%</span>
+        <!-- ========== HOW IT WORKS ========== -->
+        <section class="how-it-works" id="how-it-works">
+            <div class="container text-center">
+                <span class="section-subtitle fade-in">HOW IT WORKS</span>
+                <h2 class="section-title fade-in">From Data to Action in Five Steps</h2>
+                <div class="timeline fade-in">
+                    <div class="timeline-step">
+                        <div class="step-number">1</div>
+                        <i data-lucide="radio"></i>
+                        <h4 class="step-title">Collect Data</h4>
+                        <p class="step-desc">Sensors & field reports capture road conditions and incidents.</p>
+                    </div>
+                    <div class="timeline-step">
+                        <div class="step-number">2</div>
+                        <i data-lucide="settings"></i>
+                        <h4 class="step-title">Process & Clean</h4>
+                        <p class="step-desc">ETL pipeline normalizes, validates, and enriches raw data.</p>
+                    </div>
+                    <div class="timeline-step">
+                        <div class="step-number">3</div>
+                        <i data-lucide="cpu"></i>
+                        <h4 class="step-title">ML Classification</h4>
+                        <p class="step-desc">Trained model classifies accident severity into 4 categories.</p>
+                    </div>
+                    <div class="timeline-step">
+                        <div class="step-number">4</div>
+                        <i data-lucide="monitor"></i>
+                        <h4 class="step-title">Visualize</h4>
+                        <p class="step-desc">Interactive dashboard with maps, charts, and live KPIs.</p>
+                    </div>
+                    <div class="timeline-step">
+                        <div class="step-number">5</div>
+                        <i data-lucide="bell"></i>
+                        <h4 class="step-title">Alert & Act</h4>
+                        <p class="step-desc">Real-time notifications for high-risk conditions and impacts.</p>
+                    </div>
                 </div>
-                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
-                  <div id="bar-fatal" class="bg-red-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
-                </div>
-              </div>
-
-              <div>
-                <div class="flex justify-between text-xs mb-1">
-                  <span class="text-orange-400 font-medium">Grievous Injury</span>
-                  <span id="prob-grievous" class="text-slate-300 font-mono">0.0%</span>
-                </div>
-                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
-                  <div id="bar-grievous" class="bg-orange-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
-                </div>
-              </div>
-
-              <div>
-                <div class="flex justify-between text-xs mb-1">
-                  <span class="text-yellow-400 font-medium">Minor Injury</span>
-                  <span id="prob-minor" class="text-slate-300 font-mono">0.0%</span>
-                </div>
-                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
-                  <div id="bar-minor" class="bg-yellow-400 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
-                </div>
-              </div>
-
-              <div>
-                <div class="flex justify-between text-xs mb-1">
-                  <span class="text-emerald-400 font-medium">No Injury / Property Damage</span>
-                  <span id="prob-none" class="text-slate-300 font-mono">0.0%</span>
-                </div>
-                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
-                  <div id="bar-none" class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
-                </div>
-              </div>
             </div>
+        </section>
 
-            <!-- Triage Recommendation Box -->
-            <div id="triage-rec" class="mt-5 p-3.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs space-y-1.5">
-              <div class="font-semibold text-slate-200 flex items-center space-x-1.5">
-                <i data-lucide="ambulance" class="w-4 h-4 text-cyan-400"></i>
-                <span>Recommended Dispatch Action:</span>
-              </div>
-              <p id="triage-action-text" class="text-slate-400">Fill in the crash attributes and click triage to generate automated emergency dispatch recommendations.</p>
+        <!-- ========== TECHNOLOGY ========== -->
+        <section class="technology-section section-dark" id="technology">
+            <div class="container">
+                <div class="text-center">
+                    <span class="section-subtitle fade-in">TECHNOLOGY</span>
+                    <h2 class="section-title fade-in" style="color:#fff">Simple. Robust. Game-Changing.</h2>
+                    <p class="section-description fade-in" style="color:#94A3B8">From box to live data in 45 minutes. Built for Indian highway conditions with industrial-grade reliability.</p>
+                </div>
+                <div class="tech-grid">
+                    <div class="tech-illustration fade-in">
+                        <div class="tech-visual">
+                            <div class="tech-icon-box"><i data-lucide="cpu"></i><span>ML Engine</span></div>
+                            <div class="tech-icon-box"><i data-lucide="database"></i><span>Data Store</span></div>
+                            <div class="tech-icon-box"><i data-lucide="wifi"></i><span>IoT Sensors</span></div>
+                            <div class="tech-icon-box"><i data-lucide="monitor"></i><span>Dashboard</span></div>
+                            <div class="tech-connect-line"></div>
+                        </div>
+                    </div>
+                    <div class="tech-cards fade-in">
+                        <div class="tech-card">
+                            <h3><i data-lucide="truck"></i> Deploy Across Your Fleet</h3>
+                            <ul class="check-list">
+                                <li><i data-lucide="check"></i> Mounts on any vehicle or roadside pole</li>
+                                <li><i data-lucide="check"></i> No vehicle-specific calibration required</li>
+                                <li><i data-lucide="check"></i> Simple HTTP POST over WiFi or 4G</li>
+                                <li><i data-lucide="check"></i> Zero production downtime during install</li>
+                            </ul>
+                        </div>
+                        <div class="tech-card">
+                            <h3><i data-lucide="map"></i> Built for Indian Roads</h3>
+                            <ul class="check-list">
+                                <li><i data-lucide="check"></i> Trained on 4,000+ Indian highway incidents</li>
+                                <li><i data-lucide="check"></i> Handles NH corridor chainage markers</li>
+                                <li><i data-lucide="check"></i> Weather-aware severity classification</li>
+                                <li><i data-lucide="check"></i> Multi-vehicle collision support</li>
+                            </ul>
+                        </div>
+                        <div class="tech-card">
+                            <h3><i data-lucide="bar-chart-3"></i> Actionable Insights</h3>
+                            <ul class="check-list">
+                                <li><i data-lucide="check"></i> Real-time risk scoring (0–100)</li>
+                                <li><i data-lucide="check"></i> Blackspot identification via analytics</li>
+                                <li><i data-lucide="check"></i> Historical trend analysis by year/weather</li>
+                                <li><i data-lucide="check"></i> Exportable reports for authorities</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
             </div>
-          </div>
+        </section>
 
-          <!-- Quick Stats Pill Card -->
-          <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-5 shadow-xl grid grid-cols-2 gap-4 text-center">
-            <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
-              <div class="text-xs text-slate-400">Total Logged Incidents</div>
-              <div id="stat-total-incidents" class="text-xl font-extrabold text-white mt-0.5">0</div>
+        <!-- ========== LIVE DASHBOARD ========== -->
+        <section class="dashboard-section section-light" id="live-dashboard">
+            <div class="container">
+                <div class="text-center">
+                    <span class="section-subtitle fade-in">LIVE MONITORING</span>
+                    <h2 class="section-title fade-in">Real-Time Road Intelligence</h2>
+                    <p class="section-description fade-in">Monitor highway conditions, track incidents, and receive alerts — all in one unified dashboard.</p>
+                </div>
+
+                <!-- KPI Row -->
+                <div class="kpi-row fade-in">
+                    <div class="kpi-card">
+                        <div class="kpi-icon"><i data-lucide="file-text"></i></div>
+                        <span class="kpi-value" id="kpi-incidents">—</span>
+                        <span class="kpi-label">Total Incidents</span>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon"><i data-lucide="alert-triangle"></i></div>
+                        <span class="kpi-value" id="kpi-zones">—</span>
+                        <span class="kpi-label">High Risk Zones</span>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon"><i data-lucide="radio"></i></div>
+                        <span class="kpi-value" id="kpi-sensors">—</span>
+                        <span class="kpi-label">Active Sensors</span>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-icon"><i data-lucide="gauge"></i></div>
+                        <span class="kpi-value" id="kpi-risk">—</span>
+                        <span class="kpi-label">Current Risk Level</span>
+                    </div>
+                </div>
+
+                <!-- Dashboard Grid -->
+                <div class="dashboard-grid fade-in">
+                    <div class="dashboard-main">
+                        <div id="dashboard-map" aria-label="Incident map showing highway markers"></div>
+                    </div>
+                    <div class="dashboard-sidebar">
+                        <!-- Sensor Table -->
+                        <div class="sidebar-panel">
+                            <h3><i data-lucide="activity"></i> Sensor Readings</h3>
+                            <div class="table-wrap">
+                                <table id="sensor-table">
+                                    <thead><tr><th>Device</th><th>Speed</th><th>Vibration</th><th>Impact</th><th>Time</th></tr></thead>
+                                    <tbody><tr><td colspan="5" class="text-center text-muted">Loading...</td></tr></tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <!-- Alerts -->
+                        <div class="sidebar-panel">
+                            <h3><i data-lucide="bell"></i> Alerts</h3>
+                            <div id="alerts-feed" class="alerts-feed" aria-live="polite">
+                                <div class="alert-item alert-info"><i data-lucide="check-circle"></i> Loading alerts...</div>
+                            </div>
+                        </div>
+                        <!-- Risk Gauge -->
+                        <div class="sidebar-panel text-center">
+                            <h3><i data-lucide="gauge"></i> Risk Gauge</h3>
+                            <div id="risk-gauge" aria-label="Current risk score gauge"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
-              <div class="text-xs text-slate-400">Critical Trauma Cases</div>
-              <div id="stat-critical-cases" class="text-xl font-extrabold text-red-400 mt-0.5">0</div>
+        </section>
+
+        <!-- ========== SEVERITY PREDICTION ========== -->
+        <section class="prediction-section" id="predictions">
+            <div class="container">
+                <div class="text-center">
+                    <span class="section-subtitle fade-in">PREDICTION TOOL</span>
+                    <h2 class="section-title fade-in">AI Accident Severity Classification</h2>
+                    <p class="section-description fade-in">Enter accident conditions below to classify the likely severity using our trained machine learning model.</p>
+                </div>
+                <div class="predict-grid fade-in">
+                    <div class="predict-form-wrap">
+                        <form id="predict-form" aria-label="Severity prediction form">
+                            <p class="text-muted">Loading form fields...</p>
+                        </form>
+                    </div>
+                    <div class="predict-results-wrap">
+                        <div id="predict-results" class="hidden">
+                            <!-- Filled by JS -->
+                        </div>
+                        <div class="predict-placeholder" id="predict-placeholder">
+                            <i data-lucide="cpu" style="width:48px;height:48px;color:var(--color-primary)"></i>
+                            <h3>Prediction Results</h3>
+                            <p class="text-muted">Fill in the form and click "Predict Severity" to see the AI classification results here.</p>
+                        </div>
+                    </div>
+                </div>
             </div>
-          </div>
+        </section>
+
+        <!-- ========== ANALYTICS ========== -->
+        <section class="analytics-section section-light" id="analytics">
+            <div class="container">
+                <div class="text-center">
+                    <span class="section-subtitle fade-in">DATA ANALYTICS</span>
+                    <h2 class="section-title fade-in">Historical Accident Insights</h2>
+                    <p class="section-description fade-in">Explore patterns in 4,000+ accident records across Indian highways.</p>
+                </div>
+                <div class="filter-row fade-in">
+                    <select id="filter-year" aria-label="Filter by year"><option value="">All Years</option></select>
+                    <select id="filter-weather" aria-label="Filter by weather"><option value="">All Weather</option></select>
+                </div>
+                <div class="chart-grid fade-in">
+                    <div class="chart-card">
+                        <h3>Severity Distribution</h3>
+                        <div class="chart-container"><canvas id="chart-severity"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Accidents by Time of Day</h3>
+                        <div class="chart-container"><canvas id="chart-hourly"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Weather Impact</h3>
+                        <div class="chart-container"><canvas id="chart-weather"></canvas></div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Yearly Trend</h3>
+                        <div class="chart-container"><canvas id="chart-yearly"></canvas></div>
+                    </div>
+                </div>
+                <div id="analytics-summary" class="analytics-summary fade-in"></div>
+            </div>
+        </section>
+
+        <!-- ========== INTELLIGENCE ========== -->
+        <section class="intelligence-section" id="intelligence">
+            <div class="container text-center">
+                <span class="section-subtitle fade-in">DUAL ENGINES</span>
+                <h2 class="section-title fade-in">Two Intelligence Engines</h2>
+                <div class="intel-grid fade-in">
+                    <div class="intel-card intel-ml">
+                        <div class="intel-icon"><i data-lucide="brain"></i></div>
+                        <h3>ML Severity Classification</h3>
+                        <p>A Gradient Boosting model trained on 4,000+ Indian highway accidents classifies severity into Fatal, Grievous Injury, Minor Injury, and No Injury. Considers road features, weather, vehicle types, and temporal patterns.</p>
+                        <div class="intel-note"><strong>Note:</strong> This is a research-grade model. Accuracy is limited by training data quality and should not be used for life-critical decisions without expert validation.</div>
+                    </div>
+                    <div class="intel-card intel-risk">
+                        <div class="intel-icon"><i data-lucide="gauge"></i></div>
+                        <h3>Rule-Based Risk Estimation</h3>
+                        <p>A real-time risk scoring engine that combines sensor data (vibration, speed, impact), weather conditions, and time of day into a 0–100 risk score. Provides immediate alerts when thresholds are exceeded.</p>
+                        <div class="intel-note"><strong>Note:</strong> Risk scores are indicative and based on configurable thresholds. They help identify potentially dangerous conditions but do not guarantee accident prevention.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== DEPLOYMENTS ========== -->
+        <section class="deployments-section section-light" id="deployments">
+            <div class="container">
+                <div class="text-center">
+                    <span class="section-subtitle fade-in">DEPLOYMENTS</span>
+                    <h2 class="section-title fade-in">Proven Across Indian Highways</h2>
+                </div>
+                <div class="deployment-row fade-in">
+                    <div class="deployment-image deployment-gradient-1">
+                        <div class="deployment-img-label"><i data-lucide="highway"></i> NH-44 Corridor</div>
+                    </div>
+                    <div class="deployment-text">
+                        <h3>Highway Monitoring</h3>
+                        <p>Continuous monitoring of India's longest highway corridor. Sensors capture road surface conditions, traffic patterns, and environmental factors across key segments.</p>
+                        <ul>
+                            <li><i data-lucide="check"></i> Coverage of critical NH-44 segments</li>
+                            <li><i data-lucide="check"></i> Chainage-based incident mapping</li>
+                            <li><i data-lucide="check"></i> Automated severity classification</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="deployment-row reversed fade-in">
+                    <div class="deployment-image deployment-gradient-2">
+                        <div class="deployment-img-label"><i data-lucide="traffic-cone"></i> Urban Intersections</div>
+                    </div>
+                    <div class="deployment-text">
+                        <h3>Urban Intersections</h3>
+                        <p>IoT sensors deployed at high-risk urban intersections to detect near-misses, monitor traffic density, and generate real-time risk assessments.</p>
+                        <ul>
+                            <li><i data-lucide="check"></i> Intersection risk scoring</li>
+                            <li><i data-lucide="check"></i> Peak-hour monitoring</li>
+                            <li><i data-lucide="check"></i> Multi-vehicle detection</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="deployment-row fade-in">
+                    <div class="deployment-image deployment-gradient-3">
+                        <div class="deployment-img-label"><i data-lucide="radio"></i> IoT Sensor Network</div>
+                    </div>
+                    <div class="deployment-text">
+                        <h3>IoT Sensor Network</h3>
+                        <p>ESP32-based sensor nodes with accelerometers, gyroscopes, and environmental sensors. Posts telemetry via HTTP to the RoadGuard backend for real-time analysis.</p>
+                        <ul>
+                            <li><i data-lucide="check"></i> ESP32 with MPU6050 accelerometer</li>
+                            <li><i data-lucide="check"></i> WiFi/4G connectivity</li>
+                            <li><i data-lucide="check"></i> Impact detection and vibration monitoring</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="carousel-dots">
+                    <span class="dot active"></span><span class="dot"></span><span class="dot"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== PROJECT STATUS ========== -->
+        <section class="status-section section-dark">
+            <div class="container text-center">
+                <h2 class="section-title fade-in" style="color:#fff">Project Status</h2>
+                <div class="status-chips fade-in">
+                    <span class="status-chip chip-done"><i data-lucide="check-circle"></i> ML Model</span>
+                    <span class="status-chip chip-done"><i data-lucide="check-circle"></i> Backend API</span>
+                    <span class="status-chip chip-done"><i data-lucide="check-circle"></i> Database</span>
+                    <span class="status-chip chip-done"><i data-lucide="check-circle"></i> Frontend</span>
+                    <span class="status-chip chip-partial"><i data-lucide="loader"></i> IoT Integration</span>
+                    <span class="status-chip chip-planned"><i data-lucide="circle"></i> Deployment</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== TEAM ========== -->
+        <section class="team-section" id="team">
+            <div class="container text-center">
+                <span class="section-subtitle fade-in">OUR TEAM</span>
+                <h2 class="section-title fade-in">Meet the Team</h2>
+                <div class="team-grid fade-in">
+                    <div class="team-card">
+                        <div class="team-avatar">PN</div>
+                        <h3>Pradhyum Nagar</h3>
+                        <span class="team-role">Project Lead &amp; ML Engineer</span>
+                        <p class="team-bio">Original creator of RoadGuard. Developed the ML model and data pipeline.</p>
+                    </div>
+                    <div class="team-card">
+                        <div class="team-avatar">DE</div>
+                        <h3>Data Engineer</h3>
+                        <span class="team-role">Backend Developer</span>
+                        <p class="team-bio">FastAPI, SQLAlchemy, and database architecture. API design and integration.</p>
+                    </div>
+                    <div class="team-card">
+                        <div class="team-avatar">FD</div>
+                        <h3>Frontend Dev</h3>
+                        <span class="team-role">UI/UX Developer</span>
+                        <p class="team-bio">Dashboard design, data visualization, and responsive web interface.</p>
+                    </div>
+                    <div class="team-card">
+                        <div class="team-avatar">IS</div>
+                        <h3>IoT Specialist</h3>
+                        <span class="team-role">Hardware Engineer</span>
+                        <p class="team-bio">ESP32 sensor design, firmware development, and connectivity integration.</p>
+                    </div>
+                    <div class="team-card">
+                        <div class="team-avatar">QA</div>
+                        <h3>QA Engineer</h3>
+                        <span class="team-role">Testing &amp; Validation</span>
+                        <p class="team-bio">Test suite development, API validation, and integration testing.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== CONTACT ========== -->
+        <section class="contact-section" id="contact">
+            <div class="container contact-grid">
+                <div class="contact-info fade-in">
+                    <div class="contact-icon"><i data-lucide="mail"></i></div>
+                    <h2>Ready to Improve Road Safety?</h2>
+                    <p>Discuss how RoadGuard Live can help monitor road conditions, classify accident severity, and provide continuous visibility into your highway network.</p>
+                    <div class="contact-details">
+                        <div><i data-lucide="map-pin"></i> India National Highways Authority</div>
+                        <div><i data-lucide="phone"></i> +91 1800-XXX-XXXX</div>
+                        <div><i data-lucide="mail"></i> info@roadguard.live</div>
+                    </div>
+                </div>
+                <form id="contact-form" class="contact-form fade-in" aria-label="Contact form">
+                    <div class="form-group">
+                        <label for="contact-name">Name *</label>
+                        <input type="text" id="contact-name" name="name" required placeholder="Your name">
+                    </div>
+                    <div class="form-group">
+                        <label for="contact-email">Email *</label>
+                        <input type="email" id="contact-email" name="email" required placeholder="you@example.com">
+                    </div>
+                    <div class="form-group">
+                        <label for="contact-message">Message *</label>
+                        <textarea id="contact-message" name="message" required placeholder="Tell us about your needs..." rows="5"></textarea>
+                    </div>
+                    <button type="submit" class="contact-submit"><i data-lucide="send"></i> Send Message</button>
+                    <div class="success-message" role="alert" style="display:none"></div>
+                    <div class="error-message" role="alert" style="display:none"></div>
+                    <p class="form-note">We'll use your data to respond to your enquiry. No newsletter or automated marketing.</p>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========== FOOTER ========== -->
+    <footer class="footer">
+        <div class="container footer-grid">
+            <div class="footer-col">
+                <div class="footer-logo">RoadGuard<span class="logo-dot">.</span></div>
+                <p class="footer-description">AI-powered road safety monitoring platform for Indian highways. Built with machine learning, IoT sensors, and real-time analytics.</p>
+                <div class="footer-social">
+                    <a href="https://github.com/nagarpradhyum04/roadgaurd" target="_blank" rel="noopener" aria-label="GitHub"><i data-lucide="github"></i></a>
+                    <a href="#" aria-label="LinkedIn"><i data-lucide="linkedin"></i></a>
+                </div>
+            </div>
+            <div class="footer-col">
+                <h4>Get in Touch</h4>
+                <p>India National Highways</p>
+                <p>info@roadguard.live</p>
+                <p>+91 1800-XXX-XXXX</p>
+            </div>
+            <div class="footer-col">
+                <h4>Quick Links</h4>
+                <ul class="footer-links">
+                    <li><a href="#why-roadguard">Why RoadGuard</a></li>
+                    <li><a href="#technology">Technology</a></li>
+                    <li><a href="#live-dashboard">Live Dashboard</a></li>
+                    <li><a href="#predictions">Predictions</a></li>
+                    <li><a href="#analytics">Analytics</a></li>
+                    <li><a href="#contact">Contact</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Project Details</h4>
+                <ul class="footer-links">
+                    <li><a href="https://github.com/nagarpradhyum04/roadgaurd" target="_blank" rel="noopener">GitHub Repository</a></li>
+                    <li>Python / FastAPI / scikit-learn</li>
+                    <li>Chart.js / Leaflet / ESP32</li>
+                    <li>Version 1.0.0</li>
+                </ul>
+            </div>
         </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 2: HIGHWAY BLACKSPOT MAP -->
-    <!-- =================================================================== -->
-    <section id="tab-blackspots" class="space-y-6 hidden">
-      <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-700/60 mb-6">
-          <div>
-            <h2 class="text-base font-semibold text-white flex items-center space-x-2">
-              <i data-lucide="map-pin" class="w-5 h-5 text-red-400"></i>
-              <span>Highway Corridor Blackspot Visualizer (Chainage KM 100 to 300)</span>
-            </h2>
-            <p class="text-xs text-slate-400 mt-0.5">Crash density and severity distribution plotted along national highway chainage markers</p>
-          </div>
-          <div class="flex items-center space-x-3 text-xs">
-            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-red-500"></span><span class="text-slate-300">Fatal</span></span>
-            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-orange-500"></span><span class="text-slate-300">Grievous</span></span>
-            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-yellow-400"></span><span class="text-slate-300">Minor</span></span>
-            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-emerald-500"></span><span class="text-slate-300">No Injury</span></span>
-          </div>
+        <div class="footer-bottom">
+            <p>&copy; 2024 RoadGuard Live. All rights reserved. Built with ❤️ for Indian road safety.</p>
         </div>
+    </footer>
 
-        <!-- Linear Highway Corridor Visualizer -->
-        <div class="space-y-6">
-          <div class="relative bg-slate-950 rounded-xl p-8 border border-slate-700 overflow-x-auto">
-            <div class="text-xs font-mono text-cyan-400 mb-4 flex justify-between">
-              <span>KM 100 (Sector Start)</span>
-              <span class="text-slate-400">Trunk Corridor NH-A</span>
-              <span>KM 300 (Sector End)</span>
-            </div>
-            
-            <!-- Highway Road Surface Strip -->
-            <div class="relative h-14 bg-slate-800 rounded-lg border-2 border-dashed border-slate-600 flex items-center px-4">
-              <div class="absolute inset-x-0 h-0.5 border-b border-dashed border-amber-400/40"></div>
-              
-              <!-- Dynamic Incident Markers along Highway -->
-              <div id="corridor-markers" class="relative w-full h-full flex items-center">
-                <!-- Markers populated via JavaScript -->
-              </div>
-            </div>
+    <!-- Back to Top -->
+    <button class="back-to-top" aria-label="Back to top"><i data-lucide="chevron-up"></i></button>
 
-            <!-- Kilometre Ticks -->
-            <div class="flex justify-between text-[11px] font-mono text-slate-500 mt-2 px-2">
-              <span>KM 100</span>
-              <span>KM 150</span>
-              <span>KM 200</span>
-              <span>KM 250</span>
-              <span>KM 300</span>
-            </div>
-          </div>
-
-          <!-- Top 5 Blackspot Clusters Table -->
-          <div>
-            <h3 class="text-sm font-semibold text-slate-200 mb-3 flex items-center space-x-2">
-              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i>
-              <span>High-Risk Highway Blackspot Clusters</span>
-            </h3>
-            <div class="overflow-x-auto rounded-xl border border-slate-700">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold">
-                  <tr>
-                    <th class="py-3 px-4">Chainage Marker</th>
-                    <th class="py-3 px-4">Total Collisions</th>
-                    <th class="py-3 px-4">Risk Severity Tier</th>
-                    <th class="py-3 px-4">Dominant Road Factor</th>
-                    <th class="py-3 px-4">Recommended Safety Intervention</th>
-                  </tr>
-                </thead>
-                <tbody id="blackspots-tbody" class="divide-y divide-slate-800 text-slate-300">
-                  <!-- Dynamic rows -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 3: INCIDENT REGISTRY -->
-    <!-- =================================================================== -->
-    <section id="tab-history" class="space-y-6 hidden">
-      <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-700/60 mb-5 gap-3">
-          <div>
-            <h2 class="text-base font-semibold text-white flex items-center space-x-2">
-              <i data-lucide="database" class="w-5 h-5 text-cyan-400"></i>
-              <span>Highway Incident Registry</span>
-            </h2>
-            <p class="text-xs text-slate-400">Persistent database records of highway collisions and AI triage predictions</p>
-          </div>
-          <div class="flex items-center space-x-3">
-            <select id="filter-severity" onchange="fetchIncidents()" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200">
-              <option value="">All Severities</option>
-              <option value="Fatal">Fatal</option>
-              <option value="Grievous Injury">Grievous Injury</option>
-              <option value="Minor Injury">Minor Injury</option>
-              <option value="No Injury">No Injury</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto rounded-xl border border-slate-700">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold">
-              <tr>
-                <th class="py-3 px-4">ID</th>
-                <th class="py-3 px-4">Date / Time</th>
-                <th class="py-3 px-4">Chainage KM</th>
-                <th class="py-3 px-4">Vehicles</th>
-                <th class="py-3 px-4">Weather / Road</th>
-                <th class="py-3 px-4">Predicted Severity</th>
-                <th class="py-3 px-4">Status</th>
-                <th class="py-3 px-4">Notes</th>
-              </tr>
-            </thead>
-            <tbody id="incidents-tbody" class="divide-y divide-slate-800 text-slate-300">
-              <tr>
-                <td colspan="8" class="text-center py-8 text-slate-500">Loading incident records from database...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- =================================================================== -->
-    <!-- TAB 4: SAFETY ANALYTICS -->
-    <!-- =================================================================== -->
-    <section id="tab-analytics" class="space-y-6 hidden">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Chart 1: Severity Breakdown -->
-        <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
-          <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center space-x-2">
-            <i data-lucide="pie-chart" class="w-4 h-4 text-cyan-400"></i>
-            <span>Accident Severity Distribution</span>
-          </h3>
-          <div class="h-64 flex items-center justify-center">
-            <canvas id="chart-severity"></canvas>
-          </div>
-        </div>
-
-        <!-- Chart 2: Top Chainage Clusters -->
-        <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
-          <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center space-x-2">
-            <i data-lucide="bar-chart-2" class="w-4 h-4 text-amber-400"></i>
-            <span>Crashes by Highway Chainage Segment</span>
-          </h3>
-          <div class="h-64 flex items-center justify-center">
-            <canvas id="chart-chainage"></canvas>
-          </div>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Footer -->
-  <footer class="bg-slate-900 border-t border-slate-800 px-6 py-4 text-center text-xs text-slate-500">
-    RoadGuard Live — Highway Safety Decision Support System &bull; Powered by FastAPI & Scikit-Learn
-  </footer>
-
-  <script src="/static/app.js"></script>
+    <!-- Scripts -->
+    <script src="https://unpkg.com/lucide@0.263.1/dist/umd/lucide.min.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+    <script src="/static/js/config.js"></script>
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/dashboard.js"></script>
+    <script src="/static/js/predict.js"></script>
+    <script src="/static/js/analytics.js"></script>
+    <script src="/static/js/main.js"></script>
 </body>
 </html>

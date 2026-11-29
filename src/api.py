@@ -327,3 +327,182 @@ def get_form_options():
             {"code": 7, "label": "Agricultural Tractor / Construction"},
         ],
     }
+
+
+# --------------------------------------------------------------------------- #
+# Phase 4: New endpoints — sensor data, risk, alerts, analytics, contact
+# --------------------------------------------------------------------------- #
+import pandas as pd
+from datetime import datetime as _dt, timezone as _tz
+
+# In-memory stores
+_sensor_readings: List[Dict[str, Any]] = []
+_contact_submissions: List[Dict[str, Any]] = []
+_analytics_cache: Optional[Dict[str, Any]] = None
+
+_WEATHER_LABELS = {1: "Clear / Sunny", 2: "Overcast / Cloudy", 3: "Rain / Drizzle",
+                   4: "Heavy Rain / Storm", 5: "Fog / Mist / Smoke"}
+_ROAD_FEATURE_LABELS = {1: "Straight Road", 2: "Curved Section", 3: "Bridge / Flyover",
+                        4: "Intersection / T-Junction", 5: "Culvert / Underpass"}
+
+
+@app.post("/api/v1/sensor-data")
+def post_sensor_data(payload: Dict[str, Any]):
+    """Accept ESP32 sensor readings and store in memory."""
+    required = ["device_id"]
+    for f in required:
+        if f not in payload:
+            raise HTTPException(status_code=422, detail=f"Missing field: {f}")
+    payload.setdefault("timestamp", _dt.now(_tz.utc).isoformat())
+    _sensor_readings.append(payload)
+    # Keep at most 500
+    while len(_sensor_readings) > 500:
+        _sensor_readings.pop(0)
+    return {"status": "ok", "stored": len(_sensor_readings)}
+
+
+@app.get("/api/v1/sensor-data/latest")
+def get_sensor_latest(limit: int = 20):
+    """Return the most recent sensor readings."""
+    return _sensor_readings[-limit:]
+
+
+@app.get("/api/v1/risk/live")
+def get_risk_live():
+    """Rule-based live risk score from latest sensor data."""
+    score = 0
+    factors: List[str] = []
+
+    if _sensor_readings:
+        latest = _sensor_readings[-1]
+        vib = float(latest.get("vibration_level", 0))
+        if vib > 7:
+            score += 20
+            factors.append(f"High vibration ({vib:.1f})")
+        if latest.get("impact_detected"):
+            score += 40
+            factors.append("Impact detected")
+        spd = float(latest.get("speed_kmh", 0))
+        if spd > 80:
+            score += 15
+            factors.append(f"High speed ({spd:.0f} km/h)")
+
+    hour = _dt.now().hour
+    if hour >= 18 or hour < 6:
+        score += 15
+        factors.append("Nighttime driving")
+
+    score = min(score, 100)
+    if score >= 76:
+        level = "Critical"
+    elif score >= 51:
+        level = "High"
+    elif score >= 26:
+        level = "Moderate"
+    else:
+        level = "Low"
+
+    return {
+        "risk_score": score,
+        "risk_level": level,
+        "factors": factors,
+        "timestamp": _dt.now(_tz.utc).isoformat(),
+    }
+
+
+@app.get("/api/v1/alerts")
+def get_alerts():
+    """Alerts from sensor data where impact or high vibration detected."""
+    alerts: List[Dict[str, Any]] = []
+    for i, r in enumerate(reversed(_sensor_readings[-100:])):
+        if r.get("impact_detected") or float(r.get("vibration_level", 0)) > 8.0:
+            sev = "critical" if r.get("impact_detected") else "warning"
+            alerts.append({
+                "id": len(_sensor_readings) - i,
+                "type": "impact" if r.get("impact_detected") else "vibration",
+                "message": "Impact detected!" if r.get("impact_detected") else f"High vibration: {r.get('vibration_level')}",
+                "severity": sev,
+                "timestamp": r.get("timestamp", ""),
+                "device_id": r.get("device_id", "unknown"),
+                "location": {"lat": r.get("latitude", 20.59), "lng": r.get("longitude", 78.96)},
+            })
+    return alerts[:20]
+
+
+@app.get("/api/v1/analytics/summary")
+def get_analytics_summary():
+    """Aggregate stats from cleaned CSV dataset."""
+    global _analytics_cache
+    if _analytics_cache is not None:
+        return _analytics_cache
+
+    csv_path = config.PROCESSED_DATA_PATH
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail="Processed dataset not found.")
+
+    df = pd.read_csv(csv_path)
+
+    severity_dist = df["Severity_Label"].value_counts().to_dict() if "Severity_Label" in df.columns else {}
+    hourly_dist = df["Accident_Hour"].value_counts().sort_index().to_dict() if "Accident_Hour" in df.columns else {}
+    weather_dist = {}
+    if "Weather_Conditions_H" in df.columns:
+        for code, cnt in df["Weather_Conditions_H"].value_counts().items():
+            weather_dist[_WEATHER_LABELS.get(int(code), f"Code {code}")] = int(cnt)
+    yearly = df["Accident_Year"].value_counts().sort_index().to_dict() if "Accident_Year" in df.columns else {}
+    road_feat = {}
+    if "Road_Feature_E" in df.columns:
+        for code, cnt in df["Road_Feature_E"].value_counts().items():
+            road_feat[_ROAD_FEATURE_LABELS.get(int(code), f"Code {code}")] = int(cnt)
+    monthly = df["Accident_Month"].value_counts().sort_index().to_dict() if "Accident_Month" in df.columns else {}
+
+    _analytics_cache = {
+        "total_records": len(df),
+        "severity_distribution": severity_dist,
+        "hourly_distribution": {str(k): int(v) for k, v in hourly_dist.items()},
+        "weather_distribution": weather_dist,
+        "yearly_trend": {str(k): int(v) for k, v in yearly.items()},
+        "road_feature_distribution": road_feat,
+        "monthly_distribution": {str(k): int(v) for k, v in monthly.items()},
+    }
+    return _analytics_cache
+
+
+@app.post("/api/v1/contact")
+def submit_contact(payload: Dict[str, Any]):
+    """Store a contact form submission."""
+    name = (payload.get("name") or "").strip()
+    email = (payload.get("email") or "").strip()
+    message = (payload.get("message") or "").strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Name is required.")
+    if not email or "@" not in email:
+        raise HTTPException(status_code=422, detail="A valid email is required.")
+    if not message:
+        raise HTTPException(status_code=422, detail="Message is required.")
+    _contact_submissions.append({
+        "name": name, "email": email, "message": message,
+        "timestamp": _dt.now(_tz.utc).isoformat(),
+    })
+    return {"status": "ok", "message": "Thank you for reaching out! We will get back to you soon."}
+
+
+@app.get("/api/v1/meta/input-fields")
+def get_input_fields():
+    """Return model input field definitions for dynamic form building."""
+    return {
+        "required": [
+            {"name": "Date", "type": "date", "description": "Date of the accident (YYYY-MM-DD)"},
+            {"name": "Time_of_Accident", "type": "time", "description": "Time of the accident (HH:MM)"},
+            {"name": "Accident_Location_A", "type": "integer", "default": 2, "description": "Highway segment code"},
+            {"name": "Accident_Location_A_Chainage_km", "type": "float", "min": 0, "step": 0.1, "description": "Highway chainage kilometer marker"},
+            {"name": "Accident_Location_A_Chainage_km_RoadSide", "type": "select", "options": [{"code": 1, "label": "Left Side"}, {"code": 2, "label": "Right Side"}], "description": "Side of the road"},
+            {"name": "Road_Feature_E", "type": "select", "source": "road_features", "description": "Road feature at accident site"},
+            {"name": "Road_Condition_F", "type": "select", "source": "road_conditions", "description": "Road surface condition"},
+            {"name": "Weather_Conditions_H", "type": "select", "source": "weather_conditions", "description": "Weather at the time"},
+            {"name": "Vehicle_Type_Involved_J_V1", "type": "select", "source": "vehicle_types", "description": "Primary vehicle involved"},
+        ],
+        "optional": [
+            {"name": "Vehicle_Type_Involved_J_V2", "type": "select", "source": "vehicle_types", "description": "Second vehicle involved (if any)", "nullable": True},
+        ],
+        "severity_labels": config.SEVERITY_LABELS,
+    }
