@@ -3,6 +3,8 @@
 Checks environment, initializes database, verifies model weights,
 and starts the FastAPI web server on http://127.0.0.1:8000.
 """
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,6 +12,12 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+
+# If running with external python, auto-delegate to virtual environment python
+venv_python = _ROOT / ".venv" / "Scripts" / "python.exe"
+if venv_python.exists() and sys.executable.lower() != str(venv_python).lower():
+    subprocess.run([str(venv_python), str(__file__)] + sys.argv[1:])
+    sys.exit(0)
 
 import uvicorn
 from src import config
