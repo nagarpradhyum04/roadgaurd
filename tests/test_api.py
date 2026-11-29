@@ -88,3 +88,10 @@ def test_incident_lifecycle(sample_payload, db_session):
     stats = get_stats(db=db_session)
     assert stats.total_incidents >= 1
     assert stats.total_incidents == sum(stats.severity_breakdown.values())
+
+
+def test_serve_dashboard():
+    from src.api import serve_dashboard
+    response = serve_dashboard()
+    assert response.status_code == 200
+    assert "index.html" in str(response.path)

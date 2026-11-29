@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RoadGuard Live — Highway Safety & Accident Severity Triage</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js CDN for Analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              500: '#0284c7',
+              600: '#0369a1',
+              700: '#075985',
+              900: '#0c4a6e',
+            },
+            severity: {
+              fatal: '#ef4444',
+              grievous: '#f97316',
+              minor: '#eab308',
+              none: '#22c55e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700/80 sticky top-0 z-50 px-6 py-3.5 flex items-center justify-between shadow-lg">
+    <div class="flex items-center space-x-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+        <i data-lucide="shield-alert" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <div class="flex items-center space-x-2">
+          <span class="font-bold text-lg text-white tracking-wide">RoadGuard <span class="text-cyan-400 font-extrabold">LIVE</span></span>
+          <span class="text-[10px] font-semibold bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded-full uppercase tracking-wider">v1.0.0</span>
+        </div>
+        <p class="text-xs text-slate-400">Intelligent Highway Accident Severity Triage & Dispatch Platform</p>
+      </div>
+    </div>
+
+    <!-- Live Status Pill -->
+    <div class="flex items-center space-x-4">
+      <div id="system-status" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-slate-950/60 border border-slate-700 text-xs">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="text-slate-300 font-medium">Model Loaded (Inference Ready)</span>
+      </div>
+      <button onclick="refreshData()" class="px-3 py-1.5 rounded-lg bg-slate-700/60 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center space-x-1.5 transition">
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Subheader Navigation Tabs -->
+  <div class="bg-slate-800/50 border-b border-slate-700/60 px-6">
+    <nav class="flex space-x-6 text-sm">
+      <button onclick="switchTab('triage')" id="tab-btn-triage" class="nav-tab active flex items-center space-x-2 py-3 border-b-2 font-medium text-cyan-400 border-cyan-400">
+        <i data-lucide="activity" class="w-4 h-4"></i>
+        <span>Crash Triage & Logging</span>
+      </button>
+      <button onclick="switchTab('blackspots')" id="tab-btn-blackspots" class="nav-tab flex items-center space-x-2 py-3 border-b-2 font-medium text-slate-400 border-transparent hover:text-slate-200">
+        <i data-lucide="map-pin" class="w-4 h-4"></i>
+        <span>Highway Blackspot Map</span>
+      </button>
+      <button onclick="switchTab('history')" id="tab-btn-history" class="nav-tab flex items-center space-x-2 py-3 border-b-2 font-medium text-slate-400 border-transparent hover:text-slate-200">
+        <i data-lucide="history" class="w-4 h-4"></i>
+        <span>Incident Registry</span>
+      </button>
+      <button onclick="switchTab('analytics')" id="tab-btn-analytics" class="nav-tab flex items-center space-x-2 py-3 border-b-2 font-medium text-slate-400 border-transparent hover:text-slate-200">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        <span>Safety Analytics</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 p-6 max-w-7xl mx-auto w-full">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: TRIAGE & LOGGING -->
+    <!-- =================================================================== -->
+    <section id="tab-triage" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Incident Entry Form (Left Column, 7 cols) -->
+        <div class="lg:col-span-7 bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
+          <div class="flex items-center justify-between pb-4 border-b border-slate-700/60 mb-5">
+            <div class="flex items-center space-x-2.5">
+              <i data-lucide="clipboard-pen" class="w-5 h-5 text-cyan-400"></i>
+              <h2 class="text-base font-semibold text-white">Emergency Incident Entry</h2>
+            </div>
+            <span class="text-xs text-slate-400">Fill crash scene parameters</span>
+          </div>
+
+          <form id="incident-form" class="space-y-4" onsubmit="event.preventDefault(); submitIncident(true);">
+            <!-- Row 1: Date & Time -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Date of Accident</label>
+                <input type="date" id="form-date" required class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Time of Accident (HH:MM)</label>
+                <input type="time" id="form-time" required class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              </div>
+            </div>
+
+            <!-- Row 2: Location & Chainage KM -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Highway Section</label>
+                <select id="form-location" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="2">NH Sector A2 (Main Trunk)</option>
+                  <option value="1">NH Sector A1 (Expressway)</option>
+                  <option value="3">NH Sector A3 (Connector)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Chainage (KM Marker)</label>
+                <input type="number" step="0.1" min="0" max="1000" id="form-chainage" required placeholder="e.g. 187.6" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Roadside Direction</label>
+                <select id="form-roadside" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="1">Direction 1 (LHS - Northbound)</option>
+                  <option value="2">Direction 2 (RHS - Southbound)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Row 3: Road Feature & Condition -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Road Feature</label>
+                <select id="form-feature" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="1">Straight Road</option>
+                  <option value="2">Curved Section</option>
+                  <option value="3">Bridge / Flyover Approach</option>
+                  <option value="4" selected>Intersection / T-Junction</option>
+                  <option value="5">Culvert / Underpass</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Road Surface Condition</label>
+                <select id="form-condition" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="1" selected>Dry / Normal Asphalt</option>
+                  <option value="2">Wet / Slippery</option>
+                  <option value="3">Potholed / Damaged</option>
+                  <option value="4">Under Construction / Diversion</option>
+                  <option value="5">Flooded / Waterlogged</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Row 4: Weather & Vehicle 1 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Weather Conditions</label>
+                <select id="form-weather" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="1" selected>Clear / Sunny</option>
+                  <option value="2">Overcast / Cloudy</option>
+                  <option value="3">Rain / Drizzle</option>
+                  <option value="4">Heavy Rain / Thunderstorm</option>
+                  <option value="5">Dense Fog / Mist / Smog</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Primary Vehicle Involved</label>
+                <select id="form-v1" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="1">Two Wheeler (Motorcycle/Scooter)</option>
+                  <option value="2">Auto Rickshaw / Three Wheeler</option>
+                  <option value="3">Car / Taxi / SUV</option>
+                  <option value="4">Light Commercial Vehicle (LCV / Van)</option>
+                  <option value="5" selected>Heavy Passenger Bus</option>
+                  <option value="6">Heavy Multi-Axle Truck / Trailer</option>
+                  <option value="7">Agricultural Tractor</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Row 5: Vehicle 2 & Notes -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Secondary Vehicle (if multi-vehicle collision)</label>
+                <select id="form-v2" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+                  <option value="" selected>None (Single Vehicle Crash)</option>
+                  <option value="1">Two Wheeler (Motorcycle/Scooter)</option>
+                  <option value="2">Auto Rickshaw / Three Wheeler</option>
+                  <option value="3">Car / Taxi / SUV</option>
+                  <option value="4">Light Commercial Vehicle (LCV / Van)</option>
+                  <option value="5">Heavy Passenger Bus</option>
+                  <option value="6">Heavy Multi-Axle Truck / Trailer</option>
+                  <option value="7">Agricultural Tractor</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Dispatcher Notes / Field Observations</label>
+                <input type="text" id="form-notes" placeholder="e.g. Collision reported near toll plaza" class="input-field w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-cyan-500">
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="pt-3 flex items-center space-x-3">
+              <button type="button" onclick="submitIncident(false)" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-semibold flex items-center justify-center space-x-2 transition border border-slate-600">
+                <i data-lucide="zap" class="w-4 h-4 text-amber-400"></i>
+                <span>Quick Severity Triage</span>
+              </button>
+              <button type="submit" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-brand-600 hover:from-cyan-500 hover:to-brand-500 text-white text-sm font-semibold flex items-center justify-center space-x-2 transition shadow-lg shadow-cyan-600/20">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>Log & Dispatch Incident</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Live Prediction Card & Triage Response (Right Column, 5 cols) -->
+        <div class="lg:col-span-5 space-y-6">
+
+          <!-- Severity Result Box -->
+          <div id="prediction-card" class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl relative overflow-hidden">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-700/60 mb-4">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">ML Severity Assessment</span>
+              <span id="pred-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700 text-slate-300">Ready</span>
+            </div>
+
+            <!-- Severity Headline -->
+            <div class="text-center py-4">
+              <div id="severity-icon" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-3 bg-slate-700 text-slate-300 shadow-md">
+                <i data-lucide="gauge" class="w-8 h-8"></i>
+              </div>
+              <h3 id="severity-label" class="text-2xl font-black text-white tracking-wide">Awaiting Incident Data</h3>
+              <p id="severity-subtitle" class="text-xs text-slate-400 mt-1">Submit parameters to evaluate trauma tier & survival risk</p>
+            </div>
+
+            <!-- Probability Distribution Bars -->
+            <div class="space-y-3 pt-3 border-t border-slate-700/60">
+              <div class="text-xs font-semibold text-slate-300 mb-1">Class Probability Vector:</div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-red-400 font-medium">Fatal Risk</span>
+                  <span id="prob-fatal" class="text-slate-300 font-mono">0.0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+                  <div id="bar-fatal" class="bg-red-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-orange-400 font-medium">Grievous Injury</span>
+                  <span id="prob-grievous" class="text-slate-300 font-mono">0.0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+                  <div id="bar-grievous" class="bg-orange-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-yellow-400 font-medium">Minor Injury</span>
+                  <span id="prob-minor" class="text-slate-300 font-mono">0.0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+                  <div id="bar-minor" class="bg-yellow-400 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-emerald-400 font-medium">No Injury / Property Damage</span>
+                  <span id="prob-none" class="text-slate-300 font-mono">0.0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+                  <div id="bar-none" class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Triage Recommendation Box -->
+            <div id="triage-rec" class="mt-5 p-3.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs space-y-1.5">
+              <div class="font-semibold text-slate-200 flex items-center space-x-1.5">
+                <i data-lucide="ambulance" class="w-4 h-4 text-cyan-400"></i>
+                <span>Recommended Dispatch Action:</span>
+              </div>
+              <p id="triage-action-text" class="text-slate-400">Fill in the crash attributes and click triage to generate automated emergency dispatch recommendations.</p>
+            </div>
+          </div>
+
+          <!-- Quick Stats Pill Card -->
+          <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-5 shadow-xl grid grid-cols-2 gap-4 text-center">
+            <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+              <div class="text-xs text-slate-400">Total Logged Incidents</div>
+              <div id="stat-total-incidents" class="text-xl font-extrabold text-white mt-0.5">0</div>
+            </div>
+            <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-700/50">
+              <div class="text-xs text-slate-400">Critical Trauma Cases</div>
+              <div id="stat-critical-cases" class="text-xl font-extrabold text-red-400 mt-0.5">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: HIGHWAY BLACKSPOT MAP -->
+    <!-- =================================================================== -->
+    <section id="tab-blackspots" class="space-y-6 hidden">
+      <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
+        <div class="flex items-center justify-between pb-4 border-b border-slate-700/60 mb-6">
+          <div>
+            <h2 class="text-base font-semibold text-white flex items-center space-x-2">
+              <i data-lucide="map-pin" class="w-5 h-5 text-red-400"></i>
+              <span>Highway Corridor Blackspot Visualizer (Chainage KM 100 to 300)</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Crash density and severity distribution plotted along national highway chainage markers</p>
+          </div>
+          <div class="flex items-center space-x-3 text-xs">
+            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-red-500"></span><span class="text-slate-300">Fatal</span></span>
+            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-orange-500"></span><span class="text-slate-300">Grievous</span></span>
+            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-yellow-400"></span><span class="text-slate-300">Minor</span></span>
+            <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-emerald-500"></span><span class="text-slate-300">No Injury</span></span>
+          </div>
+        </div>
+
+        <!-- Linear Highway Corridor Visualizer -->
+        <div class="space-y-6">
+          <div class="relative bg-slate-950 rounded-xl p-8 border border-slate-700 overflow-x-auto">
+            <div class="text-xs font-mono text-cyan-400 mb-4 flex justify-between">
+              <span>KM 100 (Sector Start)</span>
+              <span class="text-slate-400">Trunk Corridor NH-A</span>
+              <span>KM 300 (Sector End)</span>
+            </div>
+            
+            <!-- Highway Road Surface Strip -->
+            <div class="relative h-14 bg-slate-800 rounded-lg border-2 border-dashed border-slate-600 flex items-center px-4">
+              <div class="absolute inset-x-0 h-0.5 border-b border-dashed border-amber-400/40"></div>
+              
+              <!-- Dynamic Incident Markers along Highway -->
+              <div id="corridor-markers" class="relative w-full h-full flex items-center">
+                <!-- Markers populated via JavaScript -->
+              </div>
+            </div>
+
+            <!-- Kilometre Ticks -->
+            <div class="flex justify-between text-[11px] font-mono text-slate-500 mt-2 px-2">
+              <span>KM 100</span>
+              <span>KM 150</span>
+              <span>KM 200</span>
+              <span>KM 250</span>
+              <span>KM 300</span>
+            </div>
+          </div>
+
+          <!-- Top 5 Blackspot Clusters Table -->
+          <div>
+            <h3 class="text-sm font-semibold text-slate-200 mb-3 flex items-center space-x-2">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i>
+              <span>High-Risk Highway Blackspot Clusters</span>
+            </h3>
+            <div class="overflow-x-auto rounded-xl border border-slate-700">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold">
+                  <tr>
+                    <th class="py-3 px-4">Chainage Marker</th>
+                    <th class="py-3 px-4">Total Collisions</th>
+                    <th class="py-3 px-4">Risk Severity Tier</th>
+                    <th class="py-3 px-4">Dominant Road Factor</th>
+                    <th class="py-3 px-4">Recommended Safety Intervention</th>
+                  </tr>
+                </thead>
+                <tbody id="blackspots-tbody" class="divide-y divide-slate-800 text-slate-300">
+                  <!-- Dynamic rows -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: INCIDENT REGISTRY -->
+    <!-- =================================================================== -->
+    <section id="tab-history" class="space-y-6 hidden">
+      <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-700/60 mb-5 gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white flex items-center space-x-2">
+              <i data-lucide="database" class="w-5 h-5 text-cyan-400"></i>
+              <span>Highway Incident Registry</span>
+            </h2>
+            <p class="text-xs text-slate-400">Persistent database records of highway collisions and AI triage predictions</p>
+          </div>
+          <div class="flex items-center space-x-3">
+            <select id="filter-severity" onchange="fetchIncidents()" class="bg-slate-900 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200">
+              <option value="">All Severities</option>
+              <option value="Fatal">Fatal</option>
+              <option value="Grievous Injury">Grievous Injury</option>
+              <option value="Minor Injury">Minor Injury</option>
+              <option value="No Injury">No Injury</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-700">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold">
+              <tr>
+                <th class="py-3 px-4">ID</th>
+                <th class="py-3 px-4">Date / Time</th>
+                <th class="py-3 px-4">Chainage KM</th>
+                <th class="py-3 px-4">Vehicles</th>
+                <th class="py-3 px-4">Weather / Road</th>
+                <th class="py-3 px-4">Predicted Severity</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Notes</th>
+              </tr>
+            </thead>
+            <tbody id="incidents-tbody" class="divide-y divide-slate-800 text-slate-300">
+              <tr>
+                <td colspan="8" class="text-center py-8 text-slate-500">Loading incident records from database...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: SAFETY ANALYTICS -->
+    <!-- =================================================================== -->
+    <section id="tab-analytics" class="space-y-6 hidden">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Chart 1: Severity Breakdown -->
+        <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
+          <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center space-x-2">
+            <i data-lucide="pie-chart" class="w-4 h-4 text-cyan-400"></i>
+            <span>Accident Severity Distribution</span>
+          </h3>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="chart-severity"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Top Chainage Clusters -->
+        <div class="bg-slate-800/80 rounded-2xl border border-slate-700/70 p-6 shadow-xl">
+          <h3 class="text-sm font-semibold text-slate-200 mb-4 flex items-center space-x-2">
+            <i data-lucide="bar-chart-2" class="w-4 h-4 text-amber-400"></i>
+            <span>Crashes by Highway Chainage Segment</span>
+          </h3>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="chart-chainage"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-slate-900 border-t border-slate-800 px-6 py-4 text-center text-xs text-slate-500">
+    RoadGuard Live — Highway Safety Decision Support System &bull; Powered by FastAPI & Scikit-Learn
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

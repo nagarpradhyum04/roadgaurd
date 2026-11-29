@@ -1,0 +1,33 @@
+/* Custom enhancements for RoadGuard dashboard */
+.nav-tab {
+  transition: all 0.2s ease-in-out;
+}
+.nav-tab.active {
+  color: #38bdf8;
+  border-bottom-color: #38bdf8;
+}
+
+/* Corridor Marker Pin Animations */
+.corridor-marker {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.corridor-marker:hover {
+  transform: scale(1.4);
+  z-index: 30;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
