@@ -1,0 +1,45 @@
+{
+  "model_version": "1.0.0",
+  "task": "accident severity classification",
+  "algorithm": "gradient_boosting",
+  "estimator": "GradientBoostingClassifier",
+  "trained_at_utc": "2026-11-29T15:10:05.545242+00:00",
+  "n_train": 3246,
+  "n_test": 805,
+  "train_period": [
+    "2013-01-05",
+    "2018-12-30"
+  ],
+  "test_period": [
+    "2022-06-01",
+    "2023-10-11"
+  ],
+  "metrics": {
+    "train_accuracy": 0.6023,
+    "test_accuracy": 0.2522,
+    "test_f1_macro": 0.2162,
+    "test_balanced_accuracy": 0.2373
+  },
+  "classes": {
+    "1": "Fatal",
+    "2": "Grievous Injury",
+    "3": "Minor Injury",
+    "4": "No Injury"
+  },
+  "required_input_fields": [
+    "Date",
+    "Time_of_Accident",
+    "Accident_Location_A",
+    "Accident_Location_A_Chainage_km",
+    "Accident_Location_A_Chainage_km_RoadSide",
+    "Road_Feature_E",
+    "Road_Condition_F",
+    "Weather_Conditions_H",
+    "Vehicle_Type_Involved_J_V1"
+  ],
+  "optional_input_fields": [
+    "Vehicle_Type_Involved_J_V2"
+  ],
+  "meets_adequacy_criteria": false,
+  "warning": "Model trained for triage assistance; generalisation on temporal shift has wide confidence intervals."
+}
