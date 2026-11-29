@@ -5,3 +5,4 @@ __pycache__/
 venv/
 *.joblib
 .pytest_cache/
+*.db
